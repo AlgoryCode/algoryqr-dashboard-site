@@ -22,29 +22,11 @@ const NAV_EXTRA_KEYWORDS: Partial<Record<string, string>> = {
 
 const EXTRA_COMMANDS: DashboardCommandEntry[] = [
   {
-    id: "waiter-app",
-    label: "Garson uygulaması",
-    href: DASHBOARD_ROUTES.waiterPanel,
+    id: "staff-app",
+    label: "Personel uygulaması",
+    href: DASHBOARD_ROUTES.staffGate,
     group: "Operasyon",
-    keywords: "garson sipariş masa teslim müşteriye teslim adisyon",
-    requiredScope: "WAITER_PANEL_OWNER",
-    external: true,
-  },
-  {
-    id: "kitchen-app",
-    label: "Mutfak uygulaması",
-    href: DASHBOARD_ROUTES.kitchenPanel,
-    group: "Operasyon",
-    keywords: "mutfak kds hazırlık sipariş garsona teslim",
-    requiredScope: "WAITER_PANEL_OWNER",
-    external: true,
-  },
-  {
-    id: "courier-app",
-    label: "Kurye uygulaması",
-    href: DASHBOARD_ROUTES.courierPanel,
-    group: "Operasyon",
-    keywords: "kurye teslimat yolda paket sipariş",
+    keywords: "personel garson mutfak kurye kds sipariş masa teslimat adisyon hazırlık paket",
     requiredScope: "WAITER_PANEL_OWNER",
     external: true,
   },

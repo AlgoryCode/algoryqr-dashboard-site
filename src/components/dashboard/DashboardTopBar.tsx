@@ -4,7 +4,6 @@ import { Fragment, useEffect, useState, type ComponentType } from "react";
 import Link from "next/link";
 import {
   Building2,
-  ChefHat,
   ChevronDown,
   CreditCard,
   ExternalLink,
@@ -18,7 +17,6 @@ import {
   Bot,
   User,
   UserPlus,
-  Bike,
   ConciergeBell,
   Zap,
 } from "lucide-react";
@@ -69,9 +67,7 @@ const QUICK_CREATE: QuickAction[] = [
 ];
 
 const STAFF_APPS: { id: string; label: string; hint: string; href: string; icon: Icon; tone: Tone }[] = [
-  { id: "waiter", tone: "red", label: "Garson uygulaması", hint: "Sipariş ve masa takibi", href: DASHBOARD_ROUTES.waiterPanel, icon: ConciergeBell },
-  { id: "kitchen", tone: "red", label: "Mutfak uygulaması", hint: "Hazırlık ekranı", href: DASHBOARD_ROUTES.kitchenPanel, icon: ChefHat },
-  { id: "courier", tone: "teal", label: "Kurye uygulaması", hint: "Teslimat takibi", href: DASHBOARD_ROUTES.courierPanel, icon: Bike },
+  { id: "staff-app", tone: "red", label: "Personel uygulaması", hint: "Garson, mutfak ve kurye ekranı", href: DASHBOARD_ROUTES.staffGate, icon: ConciergeBell },
 ];
 
 export const SHORTCUTS: { keys: string[]; label: string }[] = [
@@ -284,7 +280,7 @@ export function QuickCreateMenu({ compact }: { compact?: boolean }) {
           <>
             <DropdownMenuSeparator className="my-2" />
             <div className="flex items-baseline justify-between gap-2 px-1.5 pb-1">
-              <p className="text-xs font-semibold text-foreground">Personel uygulamaları</p>
+              <p className="text-xs font-semibold text-foreground">Personel</p>
               <p className="text-[11px] text-muted-foreground">Yeni sekmede açılır</p>
             </div>
             {staffApps.map((app) => {
