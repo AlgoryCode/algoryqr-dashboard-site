@@ -69,6 +69,9 @@ const PACKAGE_STATUS_LABELS: Record<string, string> = {
   onway: "Yolda",
   ontheway: "Yolda",
   picking: "Hazırlanıyor",
+  invoiced: "Hazır",
+  shipped: "Yolda",
+  unsupplied: "İptal edildi",
   picked: "Alındı",
   unassigned: "Atanmadı",
   completed: "Tamamlandı",
@@ -98,14 +101,17 @@ export function packageStatusClass(status?: string | null): string {
       return "bg-amber-500/15 text-amber-700";
     case "prepared":
     case "ready":
+    case "invoiced":
     case "picked":
       return "bg-emerald-500/15 text-emerald-700";
     case "onway":
     case "ontheway":
+    case "shipped":
     case "delivered":
     case "completed":
       return "bg-violet-500/15 text-violet-700";
     case "rejected":
+    case "unsupplied":
     case "cancelled":
     case "canceled":
       return "bg-red-500/15 text-red-700";
@@ -126,14 +132,6 @@ export function shortDisplayId(value?: string | null, visible = 8): string {
   const id = value.trim();
   if (id.length <= visible + 4) return id;
   return `${id.slice(0, 4)}…${id.slice(-4)}`;
-}
-
-export function productAvailabilityLabel(available: boolean): string {
-  return available ? "Satışta" : "Kapalı";
-}
-
-export function productAvailabilityClass(available: boolean): string {
-  return available ? "bg-emerald-500/15 text-emerald-700" : "bg-muted text-muted-foreground";
 }
 
 export const UNCATEGORIZED_LABEL = "Kategori yok";
@@ -202,4 +200,30 @@ export function paymentMethodLabel(value?: string | null): string {
 export function displayValue(value?: string | null): string {
   if (!value?.trim()) return "—";
   return value.trim();
+}
+
+export type UberEatsOrderStage = "new" | "preparing" | "ready" | "onTheWay" | "done";
+
+/** Where an order is in the restaurant's flow, whatever name Uber Eats or our local update gave the status. */
+export function orderStage(status?: string | null): UberEatsOrderStage {
+  const normalized = status?.trim().toLowerCase().replace(/[\s_-]+/g, "") ?? "";
+  switch (normalized) {
+    case "created":
+    case "unassigned":
+    case "":
+      return "new";
+    case "accepted":
+    case "picking":
+      return "preparing";
+    case "prepared":
+    case "ready":
+    case "invoiced":
+      return "ready";
+    case "shipped":
+    case "onway":
+    case "ontheway":
+      return "onTheWay";
+    default:
+      return "done";
+  }
 }

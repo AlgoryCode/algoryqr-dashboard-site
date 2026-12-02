@@ -65,6 +65,7 @@ import UberEatsOrdersView from "@/views/dashboard/UberEatsOrdersView";
 import UberEatsProductsView from "@/views/dashboard/UberEatsProductsView";
 import UberEatsMenuSyncView from "@/views/dashboard/UberEatsMenuSyncView";
 import UberEatsPendingView from "@/views/dashboard/UberEatsPendingView";
+import UberEatsStoreView from "@/views/dashboard/UberEatsStoreView";
 import IntegrationsHubView from "@/views/dashboard/IntegrationsHubView";
 import YemekSepetiHubView from "@/views/dashboard/YemekSepetiHubView";
 import YemekSepetiOrdersView from "@/views/dashboard/YemekSepetiOrdersView";
@@ -378,6 +379,10 @@ export default function DashboardPageClient({ initialUser = null }: DashboardPag
 
   if (pathname === DASHBOARD_ROUTES.uberEatsMenuSync) {
     return <UberEatsMenuSyncView />;
+  }
+
+  if (pathname === DASHBOARD_ROUTES.uberEatsStore) {
+    return <UberEatsStoreView />;
   }
 
   if (pathname === DASHBOARD_ROUTES.uberEatsPending) {

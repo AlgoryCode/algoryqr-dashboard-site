@@ -1,5 +1,8 @@
 import { api } from "@/lib/api/client";
 import { ApiError } from "@/lib/api/errors";
+import { installUberEatsMock, UBER_EATS_MOCK_ENABLED } from "@/lib/ubereats-mock";
+
+if (UBER_EATS_MOCK_ENABLED) installUberEatsMock(api);
 
 export type UberEatsConnectionStatus =
   | "DISCONNECTED"
@@ -49,6 +52,8 @@ export type UberEatsProduct = {
   currency?: string | null;
   imageUrl?: string | null;
   available: boolean;
+  /** Uber Eats section (category) id. */
+  sectionId?: string | null;
   modifierGroups?: UberEatsModifierGroupPayload[];
 };
 
@@ -60,17 +65,6 @@ export type UberEatsProductPage = {
   totalPages: number;
 };
 
-export type CreateUberEatsProductPayload = {
-  name: string;
-  description?: string;
-  price: number;
-  currency: string;
-  categoryName: string;
-  imageUrl?: string;
-  available: boolean;
-  modifierGroups: UberEatsModifierGroupPayload[];
-};
-
 export type UberEatsOrderItem = {
   productId?: string | null;
   productName?: string | null;
@@ -78,6 +72,8 @@ export type UberEatsOrderItem = {
   unitPrice?: number | null;
   options?: string | null;
   detail?: string | null;
+  /** One id per unit still on the order; sent back to cancel some or all of them. */
+  packageItemIds?: string[];
 };
 
 export type UberEatsOrder = {
@@ -85,12 +81,19 @@ export type UberEatsOrder = {
   externalOrderId: string;
   orderNumber?: string | null;
   deliveryType?: string | null;
+  /** STORE = restaurant's own courier (Model 1), GO = Uber Eats courier (Model 2). */
+  deliveryModel?: string | null;
+  /** Customer collects at the restaurant. */
+  storePickup?: boolean | null;
   paymentMethod?: string | null;
   packageStatus?: string | null;
   totalAmount?: number | null;
   currency?: string | null;
   customerName?: string | null;
   customerPhone?: string | null;
+  /** Number to dial for the customer; then key in customerPinCode. */
+  callCenterPhone?: string | null;
+  customerPinCode?: string | null;
   deliveryAddress?: string | null;
   note?: string | null;
   packageCreatedAt?: string | null;
@@ -158,22 +161,6 @@ export async function listUberEatsProducts(q: string, page: number, size = 20) {
   return data;
 }
 
-export async function createUberEatsProduct(payload: CreateUberEatsProductPayload) {
-  const { data } = await api.post<UberEatsProduct>("/integrations/ubereats/products", payload, {
-    timeout: 25_000,
-  });
-  return data;
-}
-
-export async function updateUberEatsProduct(productId: string, payload: CreateUberEatsProductPayload) {
-  const { data } = await api.put<UberEatsProduct>(
-    `/integrations/ubereats/products/${encodeURIComponent(productId)}`,
-    payload,
-    { timeout: 25_000 },
-  );
-  return data;
-}
-
 export async function listUberEatsOrders(
   status: string,
   page: number,
@@ -206,22 +193,139 @@ export async function syncUberEatsOrders(params?: { from?: string; to?: string }
   return data;
 }
 
-export async function acceptUberEatsOrder(orderId: number) {
-  const { data } = await api.post<UberEatsOrder>(`/integrations/ubereats/orders/${orderId}/accept`, {});
+export async function acceptUberEatsOrder(orderId: number, preparationMinutes?: number) {
+  const { data } = await api.post<UberEatsOrder>(`/integrations/ubereats/orders/${orderId}/accept`, {
+    preparationMinutes,
+  });
   return data;
 }
 
-export async function rejectUberEatsOrder(orderId: number) {
-  const { data } = await api.post<UberEatsOrder>(`/integrations/ubereats/orders/${orderId}/reject`, {});
+export type UberEatsCancelPayload = {
+  reasonId: number;
+  /** Leave empty to cancel the whole order. */
+  packageItemIds?: string[];
+};
+
+export async function rejectUberEatsOrder(orderId: number, payload: UberEatsCancelPayload) {
+  const { data } = await api.post<UberEatsOrder>(`/integrations/ubereats/orders/${orderId}/reject`, payload);
   return data;
 }
 
-export async function cancelUberEatsOrder(orderId: number) {
-  const { data } = await api.post<UberEatsOrder>(`/integrations/ubereats/orders/${orderId}/cancel`, {});
+export async function cancelUberEatsOrder(orderId: number, payload: UberEatsCancelPayload) {
+  const { data } = await api.post<UberEatsOrder>(`/integrations/ubereats/orders/${orderId}/cancel`, payload);
   return data;
 }
 
 export async function readyUberEatsOrder(orderId: number) {
   const { data } = await api.post<UberEatsOrder>(`/integrations/ubereats/orders/${orderId}/ready`, {});
+  return data;
+}
+
+export async function shippedUberEatsOrder(orderId: number) {
+  const { data } = await api.post<UberEatsOrder>(`/integrations/ubereats/orders/${orderId}/shipped`, {});
+  return data;
+}
+
+export async function deliveredUberEatsOrder(orderId: number) {
+  const { data } = await api.post<UberEatsOrder>(`/integrations/ubereats/orders/${orderId}/delivered`, {});
+  return data;
+}
+
+/** Restaurant-side cancel reasons Uber Eats accepts. `ownCourierOnly` ones need a store that delivers itself. */
+export const UBER_EATS_CANCEL_REASONS: Array<{ id: number; label: string; ownCourierOnly?: boolean }> = [
+  { id: 621, label: "Tedarik problemi" },
+  { id: 622, label: "Mağaza kapalı" },
+  { id: 623, label: "Mağaza siparişi hazırlayamıyor" },
+  { id: 627, label: "Sipariş karışıklığı" },
+  { id: 624, label: "Yüksek yoğunluk / kurye yok", ownCourierOnly: true },
+  { id: 626, label: "Teslimat alanı dışında", ownCourierOnly: true },
+];
+
+export type UberEatsDay =
+  | "MONDAY"
+  | "TUESDAY"
+  | "WEDNESDAY"
+  | "THURSDAY"
+  | "FRIDAY"
+  | "SATURDAY"
+  | "SUNDAY";
+
+export type UberEatsWorkingHour = {
+  dayOfWeek: UberEatsDay;
+  /** "HH:mm:ss" */
+  openingTime: string;
+  closingTime: string;
+};
+
+export type UberEatsStore = {
+  id: string;
+  name?: string | null;
+  address?: string | null;
+  /** OPEN or CLOSED. */
+  workingStatus?: string | null;
+  /** STORE = own courier, GO = Uber Eats courier. */
+  deliveryType?: string | null;
+  averagePreparationMinutes?: number | null;
+  phoneNumber?: string | null;
+  workingHours: UberEatsWorkingHour[];
+};
+
+export async function getUberEatsStore() {
+  const { data } = await api.get<UberEatsStore>("/integrations/ubereats/store", { timeout: 25_000 });
+  return data;
+}
+
+export async function setUberEatsStoreOpen(open: boolean) {
+  const { data } = await api.put<UberEatsStore>("/integrations/ubereats/store/status", { open });
+  return data;
+}
+
+export async function setUberEatsWorkingHours(workingHours: UberEatsWorkingHour[]) {
+  const { data } = await api.put<UberEatsStore>("/integrations/ubereats/store/working-hours", { workingHours });
+  return data;
+}
+
+export async function setUberEatsDeliveryTime(min: number, max: number) {
+  const { data } = await api.put<UberEatsStore>("/integrations/ubereats/store/delivery-time", { min, max });
+  return data;
+}
+
+export type UberEatsSection = {
+  id: string;
+  name?: string | null;
+  position?: number | null;
+  active: boolean;
+  productCount: number;
+};
+
+export async function listUberEatsSections() {
+  const { data } = await api.get<UberEatsSection[]>("/integrations/ubereats/menu/sections", { timeout: 25_000 });
+  return data;
+}
+
+export async function setUberEatsSectionActive(sectionId: string, active: boolean) {
+  await api.put(`/integrations/ubereats/menu/sections/${sectionId}/status`, { active });
+}
+
+export async function setUberEatsProductActive(productId: string, active: boolean) {
+  await api.put(`/integrations/ubereats/products/${productId}/status`, { active });
+}
+
+export type UberEatsPriceBatch = {
+  batchRequestId?: string | null;
+  /** e.g. COMPLETED; null until Uber Eats has looked at it. */
+  status?: string | null;
+  itemCount: number;
+  failedItemCount: number;
+  failures: string[];
+};
+
+export async function updateUberEatsPrices(items: Array<{ productId: string; price: number }>) {
+  const { data } = await api.post<UberEatsPriceBatch>("/integrations/ubereats/products/prices", { items });
+  return data;
+}
+
+export async function getUberEatsPriceBatch(batchRequestId: string) {
+  const { data } = await api.get<UberEatsPriceBatch>(`/integrations/ubereats/products/prices/${batchRequestId}`);
   return data;
 }

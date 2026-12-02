@@ -11,6 +11,7 @@ import {
   Loader2,
   Package,
   ShoppingBag,
+  Store,
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -204,6 +205,21 @@ export default function UberEatsHubView() {
             <div>
               <p className="font-medium text-foreground">Ürünler</p>
               <p className="text-xs text-muted-foreground">Partner menüsündeki ürünler</p>
+            </div>
+          </div>
+          <ChevronRight className="h-5 w-5 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
+        </Link>
+        <Link
+          href={DASHBOARD_ROUTES.uberEatsStore}
+          className={`group flex items-center justify-between ${UBER_EATS_SOFT_CARD_CLASS} p-5 transition-colors hover:border-primary/30`}
+        >
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-muted dark:bg-muted">
+              <Store className="h-5 w-5 text-muted-foreground" />
+            </div>
+            <div>
+              <p className="font-medium text-foreground">Restoran ayarları</p>
+              <p className="text-xs text-muted-foreground">Açık/kapalı, çalışma saatleri, teslimat süresi</p>
             </div>
           </div>
           <ChevronRight className="h-5 w-5 text-muted-foreground transition-transform group-hover:translate-x-0.5" />

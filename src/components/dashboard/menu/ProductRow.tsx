@@ -66,18 +66,22 @@ export function ProductRow({
   price,
   available,
   onAssign,
+  onEdit,
   onDelete,
 }: {
   name: string;
   imageUrl?: string | null;
-  href: string;
+  /** Where the row leads. Without it, `onEdit` handles the row click instead (e.g. opens a sheet). */
+  href?: string;
+  onEdit?: () => void;
   category?: string | null;
   /** Omit on pages already limited to a single menu. */
   placement?: { menu: string; branch: string | null };
   price: string | null;
   available: boolean;
   onAssign?: () => void;
-  onDelete: () => void;
+  /** Omit when the product can't be deleted from this list. */
+  onDelete?: () => void;
 }) {
   const placementText = placement ? [placement.menu, placement.branch].filter(Boolean).join(" · ") : null;
 
@@ -89,12 +93,22 @@ export function ProductRow({
         <ProductThumb key={imageUrl ?? "none"} name={name} imageUrl={imageUrl} />
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 items-center gap-2">
-            <Link
-              href={href}
-              className={cn("truncate text-sm font-medium text-foreground", LIST_ROW_LINK)}
-            >
-              {name}
-            </Link>
+            {href ? (
+              <Link
+                href={href}
+                className={cn("truncate text-sm font-medium text-foreground", LIST_ROW_LINK)}
+              >
+                {name}
+              </Link>
+            ) : (
+              <button
+                type="button"
+                onClick={onEdit}
+                className={cn("truncate text-left text-sm font-medium text-foreground", LIST_ROW_LINK)}
+              >
+                {name}
+              </button>
+            )}
             {!available ? (
               <ToneBadge tone={PRODUCT_FLAG_TONE.unavailable}>Satışta değil</ToneBadge>
             ) : null}
@@ -131,22 +145,38 @@ export function ProductRow({
             <ListPlus className="size-3.5" />
           </Button>
         ) : null}
-        <Button variant="ghost" size="icon" className={cn("size-8", TONE_ACTION.edit)} asChild>
-          <Link href={href} aria-label={`${name} ürününü düzenle`} title="Düzenle">
+        {href ? (
+          <Button variant="ghost" size="icon" className={cn("size-8", TONE_ACTION.edit)} asChild>
+            <Link href={href} aria-label={`${name} ürününü düzenle`} title="Düzenle">
+              <Pencil className="size-3.5" />
+            </Link>
+          </Button>
+        ) : (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className={cn("size-8", TONE_ACTION.edit)}
+            onClick={onEdit}
+            aria-label={`${name} ürününü düzenle`}
+            title="Düzenle"
+          >
             <Pencil className="size-3.5" />
-          </Link>
-        </Button>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          className={cn("size-8", TONE_ACTION.delete)}
-          onClick={onDelete}
-          aria-label={`${name} ürününü sil`}
-          title="Sil"
-        >
-          <Trash2 className="size-3.5" />
-        </Button>
+          </Button>
+        )}
+        {onDelete ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className={cn("size-8", TONE_ACTION.delete)}
+            onClick={onDelete}
+            aria-label={`${name} ürününü sil`}
+            title="Sil"
+          >
+            <Trash2 className="size-3.5" />
+          </Button>
+        ) : null}
       </div>
 
       <div className="relative z-10 lg:hidden">
@@ -157,22 +187,31 @@ export function ProductRow({
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="min-w-40">
-            <DropdownMenuItem asChild>
-              <Link href={href}>
+            {href ? (
+              <DropdownMenuItem asChild>
+                <Link href={href}>
+                  <Pencil className="size-3.5" />
+                  Düzenle
+                </Link>
+              </DropdownMenuItem>
+            ) : (
+              <DropdownMenuItem onSelect={onEdit}>
                 <Pencil className="size-3.5" />
                 Düzenle
-              </Link>
-            </DropdownMenuItem>
+              </DropdownMenuItem>
+            )}
             {onAssign ? (
               <DropdownMenuItem onSelect={onAssign}>
                 <ListPlus className="size-3.5" />
                 Menüye ata
               </DropdownMenuItem>
             ) : null}
-            <DropdownMenuItem onSelect={onDelete} className="text-destructive focus:text-destructive">
-              <Trash2 className="size-3.5" />
-              Sil
-            </DropdownMenuItem>
+            {onDelete ? (
+              <DropdownMenuItem onSelect={onDelete} className="text-destructive focus:text-destructive">
+                <Trash2 className="size-3.5" />
+                Sil
+              </DropdownMenuItem>
+            ) : null}
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
