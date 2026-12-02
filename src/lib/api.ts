@@ -1265,6 +1265,54 @@ export async function deleteMenuProductRequest(productId: number | string): Prom
   await api.delete(`/menu/products/${productId}`);
 }
 
+export type BulkPriceScope = "ALL" | "CATEGORIES" | "PRODUCTS";
+export type BulkPriceDirection = "INCREASE" | "DECREASE";
+export type BulkPriceMode = "PERCENT" | "AMOUNT";
+export type BulkPriceRounding = "NONE" | "ONE" | "FIVE" | "NINETY";
+
+export interface BulkPriceRequestBody {
+  scope: BulkPriceScope;
+  mainCategoryIds?: number[];
+  subCategoryIds?: number[];
+  productIds?: number[];
+  direction: BulkPriceDirection;
+  mode: BulkPriceMode;
+  value: number;
+  rounding: BulkPriceRounding;
+  includeOptions?: boolean;
+}
+
+export interface BulkPriceItem {
+  productId: number;
+  name: string;
+  currency: string;
+  oldPrice: number;
+  newPrice: number;
+}
+
+export interface BulkPriceResponse {
+  applied: boolean;
+  productCount: number;
+  optionCount: number;
+  items: BulkPriceItem[];
+}
+
+export async function previewBulkPriceRequest(
+  menuId: number | string,
+  payload: BulkPriceRequestBody,
+): Promise<BulkPriceResponse> {
+  const response = await api.post<BulkPriceResponse>(`/menu/${menuId}/products/bulk-price/preview`, payload);
+  return response.data;
+}
+
+export async function applyBulkPriceRequest(
+  menuId: number | string,
+  payload: BulkPriceRequestBody,
+): Promise<BulkPriceResponse> {
+  const response = await api.post<BulkPriceResponse>(`/menu/${menuId}/products/bulk-price/apply`, payload);
+  return response.data;
+}
+
 export async function getMenuCategoriesRequest(menuId: number | string): Promise<MainCategoryApiItem[]> {
   const response = await api.get<MainCategoryApiItem[]>(`/menu/${menuId}/categories`);
   return Array.isArray(response.data) ? response.data : [];

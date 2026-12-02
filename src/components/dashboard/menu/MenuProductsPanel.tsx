@@ -7,6 +7,7 @@ import { ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
 import { AddButton } from "@/components/dashboard/AddButton";
 
 import { AddExistingProductDialog } from "@/components/dashboard/menu/AddExistingProductDialog";
+import { BulkPriceDialog } from "@/components/dashboard/menu/BulkPriceDialog";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -57,6 +58,7 @@ export default function MenuProductsPanel({
   const [filterName, setFilterName] = useState("");
   const [debouncedFilterName, setDebouncedFilterName] = useState("");
   const [existingOpen, setExistingOpen] = useState(false);
+  const [bulkPriceOpen, setBulkPriceOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<{ productId: number; name: string } | null>(
     null,
   );
@@ -197,6 +199,16 @@ export default function MenuProductsPanel({
               Var olan ürün ekle
             </Button>
           ) : null}
+          {resolvedMenuId > 0 ? (
+            <Button
+              size="sm"
+              variant="outline"
+              className="w-full shrink-0 sm:w-auto"
+              onClick={() => setBulkPriceOpen(true)}
+            >
+              Toplu fiyat güncelle
+            </Button>
+          ) : null}
           {qrId != null ? (
             <Button
               size="sm"
@@ -318,6 +330,15 @@ export default function MenuProductsPanel({
           onOpenChange={setExistingOpen}
           menuId={resolvedMenuId}
           qrId={qrId}
+        />
+      ) : null}
+      {resolvedMenuId > 0 ? (
+        <BulkPriceDialog
+          open={bulkPriceOpen}
+          onOpenChange={setBulkPriceOpen}
+          menuId={resolvedMenuId}
+          qrId={qrId}
+          categories={categories}
         />
       ) : null}
     </div>
