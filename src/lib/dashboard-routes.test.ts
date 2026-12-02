@@ -71,6 +71,7 @@ describe("integrations routes", () => {
     expect(DASHBOARD_ROUTES.uberEatsOrders).toBe("/uber-eats/siparisler");
     expect(DASHBOARD_ROUTES.uberEatsPending).toBe("/uber-eats/onay-bekleyen");
     expect(DASHBOARD_ROUTES.uberEatsMenuSync).toBe("/uber-eats/menu-senkron");
+    expect(DASHBOARD_ROUTES.uberEatsStore).toBe("/uber-eats/restoran");
   });
 });
 

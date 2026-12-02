@@ -76,6 +76,7 @@ export const ROUTE_SCOPES: Partial<Record<string, ProductScope>> = {
   [DASHBOARD_ROUTES.uberEatsOrders]: "QR_MENU_OWNER",
   [DASHBOARD_ROUTES.uberEatsPending]: "QR_MENU_OWNER",
   [DASHBOARD_ROUTES.uberEatsMenuSync]: "QR_MENU_OWNER",
+  [DASHBOARD_ROUTES.uberEatsStore]: "QR_MENU_OWNER",
   [DASHBOARD_ROUTES.yemekSepeti]: "QR_MENU_OWNER",
   [DASHBOARD_ROUTES.yemekSepetiOrders]: "QR_MENU_OWNER",
   [DASHBOARD_ROUTES.printer]: "QR_MENU_OWNER",

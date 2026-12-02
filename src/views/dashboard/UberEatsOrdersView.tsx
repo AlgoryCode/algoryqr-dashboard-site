@@ -6,6 +6,15 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, ChevronDown, Loader2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { DateRangeFilter, type DateRangeValue } from "@/components/ui/date-range-filter";
 import { IntegrationsSectionHeader } from "@/components/dashboard/IntegrationsSectionHeader";
 import { PrintOrderButton } from "@/components/dashboard/PrintOrderButton";
@@ -16,10 +25,14 @@ import { DASHBOARD_ROUTES } from "@/lib/dashboard-routes";
 import {
   acceptUberEatsOrder,
   cancelUberEatsOrder,
+  deliveredUberEatsOrder,
   listUberEatsOrders,
   readyUberEatsOrder,
   rejectUberEatsOrder,
+  shippedUberEatsOrder,
   syncUberEatsOrders,
+  UBER_EATS_CANCEL_REASONS,
+  type UberEatsCancelPayload,
   type UberEatsOrder,
 } from "@/lib/ubereats-api";
 import {
@@ -28,6 +41,7 @@ import {
   formatOrderReference,
   formatUberEatsAmount,
   formatUberEatsDateTime,
+  orderStage,
   packageStatusClass,
   packageStatusLabel,
   paymentMethodLabel,
@@ -40,9 +54,32 @@ const STATUS_FILTERS = [
   { value: "Created", label: "Yeni sipariş" },
   { value: "Accepted", label: "Kabul edildi" },
   { value: "Prepared", label: "Hazır" },
+  { value: "Shipped", label: "Yolda" },
+  { value: "Delivered", label: "Teslim edildi" },
   { value: "Rejected", label: "Reddedildi" },
   { value: "Cancelled", label: "İptal edildi" },
 ] as const;
+
+const PREPARATION_MINUTES = [10, 15, 20, 25, 30, 40, 45, 60, 90] as const;
+
+type OrderAction =
+  | { kind: "accept"; preparationMinutes: number }
+  | { kind: "reject" | "cancel"; payload: UberEatsCancelPayload }
+  | { kind: "ready" | "shipped" | "delivered" };
+
+const ACTION_DONE_MESSAGE: Record<OrderAction["kind"], string> = {
+  accept: "Sipariş kabul edildi.",
+  reject: "Sipariş reddedildi.",
+  cancel: "İptal Uber Eats'e iletildi.",
+  ready: "Sipariş hazır olarak işaretlendi.",
+  shipped: "Sipariş yola çıktı olarak işaretlendi.",
+  delivered: "Sipariş teslim edildi olarak işaretlendi.",
+};
+
+/** The restaurant carries the order itself (own courier or customer pickup), so it moves it to the end. */
+function isOwnCourier(order: UberEatsOrder) {
+  return order.deliveryModel?.toUpperCase() === "STORE";
+}
 
 function createDefaultDateRange(): DateRangeValue {
   const today = new Date();
@@ -72,6 +109,8 @@ export default function UberEatsOrdersView({ backHref }: UberEatsOrdersViewProps
   const [dateRange, setDateRange] = useState<DateRangeValue>(createDefaultDateRange);
   const [page, setPage] = useState(0);
   const [openId, setOpenId] = useState<number | null>(null);
+  const [acceptTarget, setAcceptTarget] = useState<UberEatsOrder | null>(null);
+  const [cancelTarget, setCancelTarget] = useState<{ order: UberEatsOrder; kind: "reject" | "cancel" } | null>(null);
 
   const ordersQuery = useQuery({
     queryKey: ["ubereats-orders", status, dateRange.from, dateRange.to, page],
@@ -103,15 +142,27 @@ export default function UberEatsOrdersView({ backHref }: UberEatsOrdersViewProps
   });
 
   const actionMutation = useMutation({
-    mutationFn: async ({ orderId, action }: { orderId: number; action: "accept" | "reject" | "cancel" | "ready" }) => {
-      if (action === "accept") return acceptUberEatsOrder(orderId);
-      if (action === "reject") return rejectUberEatsOrder(orderId);
-      if (action === "cancel") return cancelUberEatsOrder(orderId);
-      return readyUberEatsOrder(orderId);
+    mutationFn: async ({ orderId, action }: { orderId: number; action: OrderAction }) => {
+      switch (action.kind) {
+        case "accept":
+          return acceptUberEatsOrder(orderId, action.preparationMinutes);
+        case "reject":
+          return rejectUberEatsOrder(orderId, action.payload);
+        case "cancel":
+          return cancelUberEatsOrder(orderId, action.payload);
+        case "ready":
+          return readyUberEatsOrder(orderId);
+        case "shipped":
+          return shippedUberEatsOrder(orderId);
+        case "delivered":
+          return deliveredUberEatsOrder(orderId);
+      }
     },
-    onSuccess: async () => {
+    onSuccess: async (_order, variables) => {
+      setAcceptTarget(null);
+      setCancelTarget(null);
       await queryClient.invalidateQueries({ queryKey: ["ubereats-orders"] });
-      notify("info", "Sipariş güncellendi.");
+      notify("info", ACTION_DONE_MESSAGE[variables.action.kind]);
     },
     onError: (error) => {
       notify("danger", error instanceof ApiError ? error.message : "Sipariş güncellenemedi.");
@@ -126,10 +177,10 @@ export default function UberEatsOrdersView({ backHref }: UberEatsOrdersViewProps
     const counts = { new: 0, active: 0, done: 0 };
     for (const order of orders) {
       const normalized = order.packageStatus?.trim().toLowerCase().replace(/[\s_-]+/g, "") ?? "";
-      if (normalized === "created" || normalized === "unassigned") counts.new += 1;
-      else if (normalized === "accepted" || normalized === "picking" || normalized === "prepared" || normalized === "ready")
-        counts.active += 1;
-      else counts.done += 1;
+      const stage = orderStage(normalized);
+      if (stage === "new") counts.new += 1;
+      else if (stage === "done") counts.done += 1;
+      else counts.active += 1;
     }
     return counts;
   }, [orders]);
@@ -234,7 +285,9 @@ export default function UberEatsOrdersView({ backHref }: UberEatsOrdersViewProps
                 open={openId === order.id}
                 onToggle={() => setOpenId((current) => (current === order.id ? null : order.id))}
                 busy={actionMutation.isPending}
-                onAction={(action) => actionMutation.mutate({ orderId: order.id, action })}
+                onAccept={() => setAcceptTarget(order)}
+                onCancel={(kind) => setCancelTarget({ order, kind })}
+                onStep={(kind) => actionMutation.mutate({ orderId: order.id, action: { kind } })}
               />
             ))}
           </div>
@@ -261,7 +314,184 @@ export default function UberEatsOrdersView({ backHref }: UberEatsOrdersViewProps
           </div>
         ) : null}
       </div>
+
+      <AcceptDialog
+        order={acceptTarget}
+        busy={actionMutation.isPending}
+        onClose={() => setAcceptTarget(null)}
+        onConfirm={(preparationMinutes) =>
+          acceptTarget &&
+          actionMutation.mutate({ orderId: acceptTarget.id, action: { kind: "accept", preparationMinutes } })
+        }
+      />
+      <CancelDialog
+        target={cancelTarget}
+        busy={actionMutation.isPending}
+        onClose={() => setCancelTarget(null)}
+        onConfirm={(payload) =>
+          cancelTarget &&
+          actionMutation.mutate({ orderId: cancelTarget.order.id, action: { kind: cancelTarget.kind, payload } })
+        }
+      />
     </div>
+  );
+}
+
+function AcceptDialog({
+  order,
+  busy,
+  onClose,
+  onConfirm,
+}: {
+  order: UberEatsOrder | null;
+  busy: boolean;
+  onClose: () => void;
+  onConfirm: (preparationMinutes: number) => void;
+}) {
+  const [minutes, setMinutes] = useState(20);
+  return (
+    <Dialog open={order != null} onOpenChange={(next) => (!next && !busy ? onClose() : undefined)}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Siparişi kabul et</DialogTitle>
+          <DialogDescription>
+            {order ? orderDisplayReference(order) : ""} · Hazırlık süresi müşteriye ve kuryeye bildirilir.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="space-y-2">
+          <p className="text-xs text-muted-foreground">Hazırlık süresi</p>
+          <div className="flex flex-wrap gap-2">
+            {PREPARATION_MINUTES.map((value) => (
+              <Button
+                key={value}
+                type="button"
+                size="sm"
+                variant={minutes === value ? "default" : "outline"}
+                onClick={() => setMinutes(value)}
+              >
+                {value} dk
+              </Button>
+            ))}
+          </div>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose} disabled={busy}>
+            Vazgeç
+          </Button>
+          <Button onClick={() => onConfirm(minutes)} disabled={busy}>
+            {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+            Kabul et
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function CancelDialog({
+  target,
+  busy,
+  onClose,
+  onConfirm,
+}: {
+  target: { order: UberEatsOrder; kind: "reject" | "cancel" } | null;
+  busy: boolean;
+  onClose: () => void;
+  onConfirm: (payload: UberEatsCancelPayload) => void;
+}) {
+  const order = target?.order ?? null;
+  const [reasonId, setReasonId] = useState<number | null>(null);
+  const [selectedLines, setSelectedLines] = useState<number[]>([]);
+  const reasons = UBER_EATS_CANCEL_REASONS.filter((reason) => !reason.ownCourierOnly || (order && isOwnCourier(order)));
+  const cancellableLines = (order?.items ?? [])
+    .map((item, index) => ({ item, index }))
+    .filter(({ item }) => (item.packageItemIds?.length ?? 0) > 0);
+  const isReject = target?.kind === "reject";
+
+  const close = () => {
+    if (busy) return;
+    setReasonId(null);
+    setSelectedLines([]);
+    onClose();
+  };
+
+  const submit = () => {
+    if (reasonId == null || !order) return;
+    const packageItemIds = selectedLines.flatMap((index) => order.items[index]?.packageItemIds ?? []);
+    onConfirm({ reasonId, packageItemIds });
+    setReasonId(null);
+    setSelectedLines([]);
+  };
+
+  return (
+    <Dialog open={target != null} onOpenChange={(next) => (!next ? close() : undefined)}>
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>{isReject ? "Siparişi reddet" : "Siparişi iptal et"}</DialogTitle>
+          <DialogDescription>
+            {order ? orderDisplayReference(order) : ""} · Neden Uber Eats&apos;e iletilir, müşteriye bildirim gider.
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="space-y-4">
+          <div className="space-y-2">
+            <p className="text-xs text-muted-foreground">Neden</p>
+            <div className="grid gap-2">
+              {reasons.map((reason) => (
+                <label
+                  key={reason.id}
+                  className={`flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-sm ${
+                    reasonId === reason.id ? "border-foreground" : "border-border"
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="ubereats-cancel-reason"
+                    className="accent-foreground"
+                    checked={reasonId === reason.id}
+                    onChange={() => setReasonId(reason.id)}
+                  />
+                  {reason.label}
+                </label>
+              ))}
+            </div>
+          </div>
+
+          {!isReject && cancellableLines.length > 1 ? (
+            <div className="space-y-2">
+              <p className="text-xs text-muted-foreground">
+                Sadece bazı ürünleri iptal etmek için seçin. Hiçbirini seçmezseniz siparişin tamamı iptal edilir.
+              </p>
+              <div className="divide-y divide-border overflow-hidden rounded-lg border border-border">
+                {cancellableLines.map(({ item, index }) => (
+                  <label key={index} className="flex cursor-pointer items-center gap-2 px-3 py-2 text-sm">
+                    <Checkbox
+                      checked={selectedLines.includes(index)}
+                      onCheckedChange={(checked) =>
+                        setSelectedLines((current) =>
+                          checked === true ? [...current, index] : current.filter((value) => value !== index),
+                        )
+                      }
+                    />
+                    {item.packageItemIds?.length ?? item.quantity}× {item.productName || "Ürün"}
+                  </label>
+                ))}
+              </div>
+            </div>
+          ) : null}
+        </div>
+
+        <DialogFooter>
+          <Button variant="outline" onClick={close} disabled={busy}>
+            Vazgeç
+          </Button>
+          <Button variant="destructive" onClick={submit} disabled={busy || reasonId == null}>
+            {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+            {isReject ? "Reddet" : selectedLines.length > 0 ? "Seçilenleri iptal et" : "Siparişi iptal et"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -277,15 +507,22 @@ function OrderCard({
   open,
   onToggle,
   busy,
-  onAction,
+  onAccept,
+  onCancel,
+  onStep,
 }: {
   order: UberEatsOrder;
   open: boolean;
   onToggle: () => void;
   busy: boolean;
-  onAction: (action: "accept" | "reject" | "cancel" | "ready") => void;
+  onAccept: () => void;
+  onCancel: (kind: "reject" | "cancel") => void;
+  onStep: (kind: "ready" | "shipped" | "delivered") => void;
 }) {
   const itemCount = order.items.reduce((sum, item) => sum + item.quantity, 0);
+  const stage = orderStage(order.packageStatus);
+  const ownCourier = isOwnCourier(order);
+  const pickup = order.storePickup === true;
 
   return (
     <article className={`${UBER_EATS_SOFT_CARD_CLASS} overflow-hidden`}>
@@ -327,7 +564,14 @@ function OrderCard({
             <DetailField label="Paket no" value={displayValue(order.externalOrderId)} />
             <DetailField label="Teslimat tipi" value={deliveryTypeLabel(order.deliveryType)} />
             <DetailField label="Ödeme yöntemi" value={paymentMethodLabel(order.paymentMethod)} />
-            <DetailField label="Telefon" value={displayValue(order.customerPhone)} />
+            <DetailField
+              label="Müşteriyi ara"
+              value={
+                order.callCenterPhone && order.customerPinCode
+                  ? `${order.callCenterPhone} → kod ${order.customerPinCode}`
+                  : displayValue(order.callCenterPhone ?? order.customerPhone)
+              }
+            />
             <DetailField label="Adres" value={displayValue(order.deliveryAddress)} className="sm:col-span-2" />
           </div>
 
@@ -373,19 +617,42 @@ function OrderCard({
 
           <div className="flex flex-wrap gap-2">
             <PrintOrderButton kind="marketplace" source="UBER_EATS" order={order} />
-            <Button size="sm" disabled={busy} onClick={() => onAction("accept")}>
-              Kabul et
-            </Button>
-            <Button size="sm" variant="secondary" disabled={busy} onClick={() => onAction("ready")}>
-              Hazır
-            </Button>
-            <Button size="sm" variant="outline" disabled={busy} onClick={() => onAction("reject")}>
-              Reddet
-            </Button>
-            <Button size="sm" variant="outline" disabled={busy} onClick={() => onAction("cancel")}>
-              İptal et
-            </Button>
+            {stage === "new" ? (
+              <>
+                <Button size="sm" disabled={busy} onClick={onAccept}>
+                  Kabul et
+                </Button>
+                <Button size="sm" variant="outline" disabled={busy} onClick={() => onCancel("reject")}>
+                  Reddet
+                </Button>
+              </>
+            ) : null}
+            {stage === "preparing" ? (
+              <Button size="sm" disabled={busy} onClick={() => onStep("ready")}>
+                Hazır
+              </Button>
+            ) : null}
+            {stage === "ready" && ownCourier && !pickup ? (
+              <Button size="sm" disabled={busy} onClick={() => onStep("shipped")}>
+                Yola çıktı
+              </Button>
+            ) : null}
+            {(stage === "onTheWay" || (stage === "ready" && pickup)) && ownCourier ? (
+              <Button size="sm" disabled={busy} onClick={() => onStep("delivered")}>
+                Teslim edildi
+              </Button>
+            ) : null}
+            {stage === "preparing" || stage === "ready" ? (
+              <Button size="sm" variant="outline" disabled={busy} onClick={() => onCancel("cancel")}>
+                İptal et
+              </Button>
+            ) : null}
           </div>
+          {stage === "ready" && !ownCourier ? (
+            <p className="text-xs text-muted-foreground">
+              Bu siparişi Uber Eats kuryesi alacak; yola çıkma ve teslim adımlarını kurye ilerletir.
+            </p>
+          ) : null}
         </div>
       ) : null}
     </article>

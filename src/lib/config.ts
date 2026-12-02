@@ -111,12 +111,15 @@ export function authBrowserUrl(route: AuthRoute): string {
 
 export const APP_URL = resolveAppUrl();
 
+/** Used when a production build gets no staff-site variable, so the link never points at localhost. */
+const PROD_STAFF_SITE_ORIGIN = "https://staff.algorycode.com";
+
 export const STAFF_SITE_ORIGIN = trimTrailingSlash(
   process.env.NEXT_PUBLIC_STAFF_SITE_ORIGIN?.trim() ||
     process.env.STAFF_SITE_ORIGIN?.trim() ||
     process.env.NEXT_PUBLIC_WAITER_APP_ORIGIN?.trim() ||
     process.env.WAITER_APP_ORIGIN?.trim() ||
-    "http://localhost:3001",
+    (process.env.NODE_ENV === "production" ? PROD_STAFF_SITE_ORIGIN : "http://localhost:3001"),
 );
 
 export const WAITER_APP_ORIGIN = STAFF_SITE_ORIGIN;

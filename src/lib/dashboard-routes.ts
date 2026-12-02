@@ -111,6 +111,7 @@ export const DASHBOARD_ROUTES = {
   uberEatsOrders: "/uber-eats/siparisler",
   uberEatsPending: "/uber-eats/onay-bekleyen",
   uberEatsMenuSync: "/uber-eats/menu-senkron",
+  uberEatsStore: "/uber-eats/restoran",
   reportsHub: "/raporlar",
   orderPanel: "/siparis-paneli",
   muhasebe: "/muhasebe",
@@ -585,13 +586,15 @@ export function buildDashboardBreadcrumbs(
         pathname === DASHBOARD_ROUTES.uberEatsPending ||
         pathname === DASHBOARD_ROUTES.uberEatsProducts ||
         pathname === DASHBOARD_ROUTES.uberEatsOrders ||
-        pathname === DASHBOARD_ROUTES.uberEatsMenuSync
+        pathname === DASHBOARD_ROUTES.uberEatsMenuSync ||
+        pathname === DASHBOARD_ROUTES.uberEatsStore
       ) {
         const labelByPath: Record<string, string> = {
           [DASHBOARD_ROUTES.uberEatsPending]: "Onay bekleyen",
           [DASHBOARD_ROUTES.uberEatsProducts]: "Ürünler",
           [DASHBOARD_ROUTES.uberEatsOrders]: "Siparişler",
           [DASHBOARD_ROUTES.uberEatsMenuSync]: "Menü senkronu",
+          [DASHBOARD_ROUTES.uberEatsStore]: "Restoran ayarları",
         };
         crumbs.push({ label: labelByPath[pathname] ?? currentLabel ?? "Uber Eats" });
       }
